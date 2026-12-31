@@ -1,6 +1,7 @@
-//Human Made, AI Edited (0 created, 0 deleted, 1 modified)
+//Human Made, AI Edited (14 created, 0 deleted, 7 modified)
 package com.arcticlibrary.animation;
 
+import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -15,6 +16,9 @@ public final class SequenceAnimator implements AutoCloseable {
     // Weak and by identity: goes away with the entity, and a reloaded entity gets a fresh one.
     private static final Map<Entity, Map<SequenceAnimation, SequenceAnimator>> SEQUENCE_MAP =
             new MapMaker().weakKeys().makeMap();
+    /** Entities that had one closed before. The next one is a replacement and not from a freshly loaded entity. */
+    private static final Set<Entity> REPLACED =
+            Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
 
     private static final Map<String, RawAnimation> LOOP_CACHE =
             new ConcurrentHashMap<>();
@@ -40,7 +44,7 @@ public final class SequenceAnimator implements AutoCloseable {
 
         return SEQUENCE_MAP
                 .computeIfAbsent(entity, _ -> new HashMap<>())
-                .computeIfAbsent(animation, sequence -> new SequenceAnimator(sequence, clipTransitionTicks));
+                .computeIfAbsent(animation, sequence -> new SequenceAnimator(entity, sequence, clipTransitionTicks));
     }
 
     private enum Phase {
@@ -50,6 +54,8 @@ public final class SequenceAnimator implements AutoCloseable {
         FINISHED
     }
 
+    private final WeakReference<Entity> entity; // Weak, else the map would keep the entity loaded forever.
+    private final boolean isReplacement;
     private final SequenceAnimation sequence;
     private final int clipTransitionTicks;
 
@@ -63,17 +69,25 @@ public final class SequenceAnimator implements AutoCloseable {
 
     private static int TRANSITION_TICKS = 6;
 
+    /** Stops it and removes it from the cache, so {@link #createFor} makes a new one the next time. */
     @Override
-    public void close() throws Exception {
-        this.phase = null;
-        this.currentName = null;
+    public void close() {
+        this.stop();
+        synchronized (SequenceAnimator.class) {
+            Entity entity = this.entity.get();
+            if (entity == null) return;
+            Map<SequenceAnimation, SequenceAnimator> animators = SEQUENCE_MAP.get(entity);
+            if (animators != null && animators.remove(this.sequence, this)) REPLACED.add(entity);
+        }
     }
 
     public static void setTransitionTicks(int transitionTicks) {
         TRANSITION_TICKS = transitionTicks; // Due to being a library this is the only way to modify it.
     }
 
-    private SequenceAnimator(SequenceAnimation sequence, int clipTransitionTicks) {
+    private SequenceAnimator(Entity entity, SequenceAnimation sequence, int clipTransitionTicks) {
+        this.entity = new WeakReference<>(entity);
+        this.isReplacement = REPLACED.contains(entity);
         this.sequence = sequence;
         this.clipTransitionTicks = clipTransitionTicks;
 
@@ -136,7 +150,7 @@ public final class SequenceAnimator implements AutoCloseable {
             restart();
 
             // It was already active when the entity got loaded, so the intro has been played before.
-            if (!updatedBefore && !sequence.getLoopAnimations().isEmpty()) {
+            if (!updatedBefore && !isReplacement && !sequence.getLoopAnimations().isEmpty()) {
                 phase = Phase.LOOP;
                 chooseLoop();
             }
