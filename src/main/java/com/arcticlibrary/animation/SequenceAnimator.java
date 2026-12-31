@@ -1,4 +1,4 @@
-//Human Made, AI Edited (14 created, 0 deleted, 7 modified)
+//Human Made, AI Edited (24 created, 0 deleted, 7 modified)
 package com.arcticlibrary.animation;
 
 import java.lang.ref.WeakReference;
@@ -66,13 +66,20 @@ public final class SequenceAnimator implements AutoCloseable {
     private boolean pendingStart;
     private int startTransitionTicks;
     private boolean updatedBefore;
+    private boolean closed;
 
     private static int TRANSITION_TICKS = 6;
+
+    /** A closed one never plays anything again, get a new one with {@link #createFor}. */
+    public boolean isClosed() {
+        return closed;
+    }
 
     /** Stops it and removes it from the cache, so {@link #createFor} makes a new one the next time. */
     @Override
     public void close() {
         this.stop();
+        this.closed = true;
         synchronized (SequenceAnimator.class) {
             Entity entity = this.entity.get();
             if (entity == null) return;
@@ -99,6 +106,7 @@ public final class SequenceAnimator implements AutoCloseable {
 
     /** Starts the sequence from the beginning. */
     public void restart() {
+        if (closed) return;
         introIndex = 0;
 
         if (sequence.getIntroAnimations().isEmpty()) {
@@ -146,6 +154,7 @@ public final class SequenceAnimator implements AutoCloseable {
      * Returns null while there is nothing to play.
      */
     public RawAnimation update(AnimationController<?> controller, boolean active) {
+        if (closed) return null;
         if (active && (phase == Phase.OUTRO || phase == Phase.FINISHED)) {
             restart();
 
@@ -167,6 +176,7 @@ public final class SequenceAnimator implements AutoCloseable {
      * Returns null after the sequence has finished.
      */
     public RawAnimation update(AnimationController<?> controller) {
+        if (closed) return null;
         if (!updatedBefore) {
             updatedBefore = true;
             restart();
