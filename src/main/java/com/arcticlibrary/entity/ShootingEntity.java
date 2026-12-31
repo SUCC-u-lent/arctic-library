@@ -13,6 +13,24 @@ public interface ShootingEntity {
     EntityType<? extends ProjectileEntity> getProjectileType();
     default boolean applyScatter() { return false; }
     default int getExplosionPower() { return 1; }
+    /** False to still explode, but not set everything on fire. */
+    default boolean fireballsMakeFire() { return true; }
+
+    /** A normal fireball, but if makesFire is false the explosion doesn't leave fire behind. */
+    static FireballEntity createFireball(net.minecraft.world.World world, LivingEntity owner, Vec3d dir, int power, boolean makesFire) {
+        if (makesFire) return new FireballEntity(world, owner, dir, power);
+        return new FireballEntity(world, owner, dir, power) {
+            @Override
+            protected void onCollision(net.minecraft.util.hit.HitResult hitResult) {
+                // Same as the normal one, just with createFire off.
+                if (hitResult instanceof net.minecraft.util.hit.EntityHitResult entityHit) this.onEntityHit(entityHit);
+                else if (hitResult instanceof net.minecraft.util.hit.BlockHitResult blockHit) this.onBlockHit(blockHit);
+                if (this.getWorld().isClient) return;
+                this.getWorld().createExplosion(this, this.getX(), this.getY(), this.getZ(), power, false, net.minecraft.world.World.ExplosionSourceType.MOB);
+                this.discard();
+            }
+        };
+    }
     default float getScatterStrength() { return 14; }
     default int getScatterDifficultyScaling() { return 4; }
     /** Where the projectile comes out. */
@@ -38,7 +56,7 @@ public interface ShootingEntity {
                 random.nextTriangular(0.0F, 0.0172275 * uncertainty)
         );
 
-        FireballEntity fireballEntity = new FireballEntity(entity.getWorld(), entity, dir, this.getExplosionPower());
+        FireballEntity fireballEntity = createFireball(entity.getWorld(), entity, dir, this.getExplosionPower(), this.fireballsMakeFire());
         fireballEntity.setPosition(shootOrigin);
         fireballEntity.setVelocity(dir); // The constructor only uses the direction, it would start out almost still.
         entity.playSound(this.getShootSound());
@@ -60,7 +78,7 @@ public interface ShootingEntity {
             random.nextTriangular(0.0F, 0.0172275 * uncertainty)
         );
 
-        FireballEntity fireballEntity = new FireballEntity(entity.getWorld(), entity, dir, this.getExplosionPower());
+        FireballEntity fireballEntity = createFireball(entity.getWorld(), entity, dir, this.getExplosionPower(), this.fireballsMakeFire());
         fireballEntity.setPosition(shootOrigin);
         entity.playSound(this.getShootSound());
         return entity.getWorld().spawnEntity(fireballEntity);

@@ -11,7 +11,7 @@ import software.bernie.geckolib.animation.Animation;
 import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.RawAnimation;
 
-public final class SequenceAnimator {
+public final class SequenceAnimator implements AutoCloseable {
     // Weak and by identity: goes away with the entity, and a reloaded entity gets a fresh one.
     private static final Map<Entity, Map<SequenceAnimation, SequenceAnimator>> SEQUENCE_MAP =
             new MapMaker().weakKeys().makeMap();
@@ -61,8 +61,17 @@ public final class SequenceAnimator {
     private int startTransitionTicks;
     private boolean updatedBefore;
 
-    /** Blend time into the first clip. Raise for smoother, lower for snappier. */
-    private static final int TRANSITION_TICKS = 6;
+    private static int TRANSITION_TICKS = 6;
+
+    @Override
+    public void close() throws Exception {
+        this.phase = null;
+        this.currentName = null;
+    }
+
+    public static void setTransitionTicks(int transitionTicks) {
+        TRANSITION_TICKS = transitionTicks; // Due to being a library this is the only way to modify it.
+    }
 
     private SequenceAnimator(SequenceAnimation sequence, int clipTransitionTicks) {
         this.sequence = sequence;

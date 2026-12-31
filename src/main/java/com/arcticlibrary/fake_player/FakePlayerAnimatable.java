@@ -1,4 +1,4 @@
-//Human Made, AI Edited (0 created, 1 deleted, 2 modified)
+//Human Made, AI Edited (0 created, 1 deleted, 5 modified)
 package com.arcticlibrary.fake_player;
 
 import com.arcticlibrary.vehicle.VehicleEntity;
@@ -33,8 +33,8 @@ public class FakePlayerAnimatable implements GeoAnimatable {
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         for (AnimationController<FakePlayerAnimatable> controller : extraControllers) controllers.add(controller);
         controllers.add(new AnimationController<>(this, "sit", 5, state->{
-            if (reference.getRootVehicle() instanceof VehicleEntity ve && ve.getDefaultAnimation() != null && ve.getSeatUsers().stream().anyMatch(e->e.getUuid().equals(reference.getUuid())))
-                return state.setAndContinue(ve.getDefaultAnimation());
+            if (reference.getRootVehicle() instanceof VehicleEntity ve && ve.getDefaultAnimation(reference) != null && ve.getSeatUsers().stream().anyMatch(e->e.getUuid().equals(reference.getUuid())))
+                return state.setAndContinue(ve.getDefaultAnimation(reference));
             return PlayState.STOP;
         }));
     }
@@ -55,6 +55,6 @@ public class FakePlayerAnimatable implements GeoAnimatable {
 
     /** If false the vehicle has no animation for its rider. */
     public boolean isAnimated() {
-        return !extraControllers.isEmpty() || (reference.getRootVehicle() instanceof VehicleEntity ve && ve.getDefaultAnimation() != null);
+        return !extraControllers.isEmpty() || (reference.getRootVehicle() instanceof VehicleEntity ve && ve.getDefaultAnimation(reference) != null);
     }
 }

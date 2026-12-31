@@ -1,10 +1,10 @@
-//Human Made, AI Edited (0 created, 0 deleted, 11 modified)
+//Human Made, AI Edited (1 created, 0 deleted, 12 modified)
 package com.arcticlibrary.ai.attack;
 
 import com.mojang.datafixers.util.*;
 import com.arcticlibrary.ai.ArcticMemories;
 import com.arcticlibrary.animation.CustomAnimatedEntity;
-import com.arcticlibrary.vehicle.PlayerDismountState;
+import com.arcticlibrary.vehicle.*;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.ai.brain.*;
 import net.minecraft.entity.mob.PathAwareEntity;
@@ -96,6 +96,7 @@ public class GrabPlayer<E extends PathAwareEntity & CustomAnimatedEntity> extend
         }
 
         if (this.target instanceof PlayerEntity player) PlayerDismountState.preventDismount(player);
+        if (entity instanceof VehicleEntity vehicle) vehicle.setPassengerControl(this.target, false);
         this.target.startRiding(entity,true);
         BrainUtils.setForgettableMemory(entity, ArcticMemories.GRAB_COOLDOWN.get(), Unit.INSTANCE, 40);
         BrainUtils.setForgettableMemory(entity, ArcticMemories.HOLD_DURATION.get(), Unit.INSTANCE, 20);

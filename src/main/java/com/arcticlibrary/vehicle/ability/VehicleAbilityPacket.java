@@ -1,4 +1,4 @@
-//Human Made, AI Edited (0 created, 2 deleted, 3 modified)
+//Human Made, AI Edited (0 created, 2 deleted, 4 modified)
 package com.arcticlibrary.vehicle.ability;
 
 import com.arcticlibrary.ArcticLibrary;
@@ -45,7 +45,7 @@ public record VehicleAbilityPacket(Identifier abilityId, boolean pressed, boolea
     private static void activate(ServerPlayerEntity player, VehicleAbilityPacket packet) {
         Entity vehicle = player.getVehicle();
         if (!(vehicle instanceof AbilityVehicle abilityVehicle)) return;
-        if (!abilityVehicle.getSeatUsers().contains(player)) return;
+        if (!abilityVehicle.getSeatUsers().contains(player) || vehicle.getControllingPassenger() != player) return;
 
         VehicleAbility ability = abilityVehicle.getVehicleAbilities().stream()
                 .filter(candidate -> candidate.getId().equals(packet.abilityId()))

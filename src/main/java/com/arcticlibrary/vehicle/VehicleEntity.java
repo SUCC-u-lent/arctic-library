@@ -1,4 +1,4 @@
-//Human Made, AI Edited (5 created, 0 deleted, 8 modified)
+//Human Made, AI Edited (26 created, 0 deleted, 8 modified)
 package com.arcticlibrary.vehicle;
 
 import com.arcticlibrary.model.GeoModelProvider;
@@ -48,6 +48,8 @@ public interface VehicleEntity {
     default List<Entity> getSeatUsers() { return ((Entity)this).getPassengerList(); }
     default NonPassengerMode getNonSeatUserMode() { return NonPassengerMode.HELD; }
     default RawAnimation getDefaultAnimation() { return FakePlayerAnimations.SIT; }
+    /** Override this one if it depends on the seat. With null they stand normally. */
+    default RawAnimation getDefaultAnimation(Entity passenger) { return this.getDefaultAnimation(); }
     default float getCameraDistanceMultiplier() { return 0.5f; }
     default Vec3d getCameraOffset(Entity entity) { return Vec3d.ZERO; }
     default Vec3d getCameraOffset(Entity entity, float tickDelta) { return this.getCameraOffset(entity); }
@@ -117,6 +119,25 @@ public interface VehicleEntity {
         map.remove(passenger.getUuid());
         if (!passenger.getWorld().isClient) new PassengerSeatPacket(((Entity)this).getId(), passenger.getUuid(), PassengerSeatPacket.NORMAL_SEAT).sendToTracking((Entity)this);
     }
+    // region Control
+    /**
+     * Who steers is normally decided by who owns it. This overrides that, until they get off again.
+     * True if they should steer even if they don't own it, false if they're only being carried.
+     */
+    default void setPassengerControl(Entity passenger, boolean canControl) {
+        this.getPassengerControls().put(passenger.getUuid(), canControl);
+        if (!passenger.getWorld().isClient) new PassengerControlPacket(((Entity)this).getId(), passenger.getUuid(), Optional.of(canControl)).sendToTracking((Entity)this);
+    }
+    default void resetPassengerControl(Entity passenger) {
+        if (this.getPassengerControls().remove(passenger.getUuid()) == null) return;
+        if (!passenger.getWorld().isClient) new PassengerControlPacket(((Entity)this).getId(), passenger.getUuid(), Optional.empty()).sendToTracking((Entity)this);
+    }
+    default boolean isGivenControl(Entity passenger) { return passenger != null && Boolean.TRUE.equals(this.getPassengerControls().get(passenger.getUuid())); }
+    default boolean isDeniedControl(Entity passenger) { return passenger != null && Boolean.FALSE.equals(this.getPassengerControls().get(passenger.getUuid())); }
+    default Map<UUID, Boolean> getPassengerControls() {
+        return this instanceof PassengerControlHolder holder ? holder.arctic$getPassengerControls() : new HashMap<>();
+    }
+    // endregion
     default String getSeatBoneName(Entity passenger) {
         int seat = getSeatNumber(passenger);
         return seat == 1 ? "passenger_seat" : "passenger_seat" + seat;

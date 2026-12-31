@@ -1,14 +1,15 @@
-//Human Made, AI Edited (1 created, 0 deleted, 7 modified)
+//Human Made, AI Edited (34 created, 2 deleted, 12 modified)
 package com.arcticlibrary.mixin.vehicle;
 
 import com.arcticlibrary.mixin.entity.LivingEntityAccessor;
 import com.arcticlibrary.entity.FlyingEntity;
 import com.arcticlibrary.entity.SittableEntity;
-import com.arcticlibrary.vehicle.VehicleEntity;
+import com.arcticlibrary.vehicle.*;
 import net.minecraft.entity.*;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.*;
 import net.minecraft.util.math.*;
 import net.minecraft.world.World;
@@ -16,8 +17,16 @@ import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
 
+import java.util.*;
+
 @Mixin(MobEntity.class)
-public abstract class MobEntityMixin extends LivingEntity {
+public abstract class MobEntityMixin extends LivingEntity implements PassengerControlHolder {
+    @Unique private Map<UUID, Boolean> arctic$passengerControls;
+
+    @Override public Map<UUID, Boolean> arctic$getPassengerControls() {
+        if (this.arctic$passengerControls == null) this.arctic$passengerControls = new HashMap<>(); // Can be needed before the constructor is done.
+        return this.arctic$passengerControls;
+    }
 
     public MobEntityMixin(EntityType<? extends LivingEntity> entityType, World world) {
         super(entityType, world);
@@ -35,6 +44,20 @@ public abstract class MobEntityMixin extends LivingEntity {
             player.startRiding(entity, true);
             cir.setReturnValue(ActionResult.success(entity.getWorld().isClient));
         }
+    }
+
+    /** It only lasts for one ride. The client gets told by the server, there it also gets called when someone else gets on. */
+    @Override
+    protected void removePassenger(Entity passenger) {
+        super.removePassenger(passenger);
+        if (!this.getWorld().isClient && (Object) this instanceof VehicleEntity vehicle) vehicle.resetPassengerControl(passenger);
+    }
+
+    @Override
+    public void onStartedTrackingBy(ServerPlayerEntity player) {
+        super.onStartedTrackingBy(player);
+        if ((Object) this instanceof VehicleEntity vehicle)
+            vehicle.getPassengerControls().forEach((uuid, canControl)->new PassengerControlPacket(this.getId(), uuid, Optional.of(canControl)).send(player));
     }
 
     /** Without this the rider can't start sprinting. */
@@ -63,21 +86,30 @@ public abstract class MobEntityMixin extends LivingEntity {
     @Inject(method = "getControllingPassenger",at=@At("HEAD"),cancellable = true)
     public void getControllingPassenger(CallbackInfoReturnable<LivingEntity> cir) {
         MobEntity base = (MobEntity) (Object) this;
-        if (!(base instanceof Tameable) || !(base instanceof VehicleEntity)) return;
+        if (!(base instanceof VehicleEntity vehicle)) return;
+        for (Entity passenger : this.getPassengerList()) {
+            if (!(passenger instanceof LivingEntity living) || !vehicle.isGivenControl(living)) continue;
+            cir.setReturnValue(living);
+            return;
+        }
+        if (!(base instanceof Tameable tameable) || tameable.getOwnerUuid() == null) {
+            if (vehicle.isDeniedControl(this.getFirstPassenger())) cir.setReturnValue(null); // Vanilla lets the first one steer.
+            return;
+        }
         var entity = (MobEntity & Tameable & VehicleEntity) base;
-        if (entity.getOwnerUuid() == null) return;
         boolean acceptAnyControl = !entity.acceptOnlyOwnerControl();
         LivingEntity controllingPassenger = entity.getSeatUsers()
                 .stream()
                 .filter(LivingEntity.class::isInstance)
                 .map(LivingEntity.class::cast)
-                .filter(e->entity.getOwnerUuid().equals(e.getUuid()))
+                .filter(e->entity.getOwnerUuid().equals(e.getUuid()) && !entity.isDeniedControl(e))
                 .findFirst()
                 .orElse(null);
         if (acceptAnyControl && controllingPassenger == null) controllingPassenger = entity.getSeatUsers()
                 .stream()
                 .filter(LivingEntity.class::isInstance)
                 .map(LivingEntity.class::cast)
+                .filter(e->!entity.isDeniedControl(e))
                 .findFirst()
                 .orElse(null);
         cir.setReturnValue(controllingPassenger);
@@ -88,8 +120,7 @@ public abstract class MobEntityMixin extends LivingEntity {
         if ((Object) this instanceof SittableEntity sittable && sittable.isSitting()) movementInput = Vec3d.ZERO;
         super.tickControlled(controllingPlayer, movementInput);
         MobEntity base = (MobEntity) (Object) this;
-        if (!(base instanceof Tameable) || !(base instanceof VehicleEntity)) return;
-        VehicleEntity vehicle = (VehicleEntity) base;
+        if (!(base instanceof VehicleEntity vehicle)) return;
         Vec2f vec2f = this.getControlledRotation(controllingPlayer);
         this.setRotation(vec2f.y, vec2f.x);
         this.prevYaw = this.bodyYaw = this.headYaw = this.getYaw();

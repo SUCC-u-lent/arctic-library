@@ -1,9 +1,10 @@
-//Human Made, AI Edited (8 created, 2 deleted, 7 modified)
+//Human Made, AI Edited (10 created, 2 deleted, 7 modified)
 package com.arcticlibrary.network;
 
 import com.arcticlibrary.anger.AngerUpdatePacket;
 import com.arcticlibrary.animation.AnimationPacket;
 import com.arcticlibrary.physics.JiggleImpulsePacket;
+import com.arcticlibrary.vehicle.PassengerControlPacket;
 import com.arcticlibrary.vehicle.PassengerSeatPacket;
 import com.arcticlibrary.vehicle.PreventDismountPacket;
 import com.arcticlibrary.inventory.ScrollInventoryPacket;
@@ -25,6 +26,7 @@ public final class ArcticNetworking {
 		PayloadTypeRegistry.playS2C().register(JiggleImpulsePacket.ID, JiggleImpulsePacket.CODEC);
 		PayloadTypeRegistry.playS2C().register(AngerUpdatePacket.ID, AngerUpdatePacket.CODEC);
 		PayloadTypeRegistry.playS2C().register(PassengerSeatPacket.ID, PassengerSeatPacket.CODEC);
+		PayloadTypeRegistry.playS2C().register(PassengerControlPacket.ID, PassengerControlPacket.CODEC);
 //		ServerPlayNetworking.registerGlobalReceiver(
 //			C2SVisibleEntitiesPacket.ID,
 //			C2SVisibleEntitiesPacket::recieve
