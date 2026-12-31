@@ -3,7 +3,33 @@
 	"package": "com.arcticlibrary.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
-		"ExampleMixin"
+		"ExampleMixin",
+		"ai.LookControlAccessor",
+		"ai.LookControlMixin",
+		"ai.MoveControlAccessor",
+		"ai.MoveControlMixin",
+		"animation.AnimationControllerAccessor",
+		"entity.DamageTrackerAccessor",
+		"entity.EntityAccessor",
+		"entity.EntityInvoker",
+		"entity.LivingEntityAccessor",
+		"entity.LivingEntityInvoker",
+		"inventory.ServerPlayerEntityMixin",
+		"navigation.PathAccessor",
+		"navigation.PathMixin",
+		"vehicle.MobEntityMixin",
+		"vehicle.PlayerEntityMixin"
+	],
+	"client": [
+		"camera.CameraMixin",
+		"fake_player.EntityRenderDispatcherAccessor",
+		"fake_player.EntityRendererMixin",
+		"fake_player.FeatureRendererMixin",
+		"fake_player.LivingEntityRendererMixin",
+		"fake_player.PlayerEntityRendererMixin",
+		"inventory.HandledScreenMixin",
+		"vehicle.InGameHudMixin",
+		"vehicle.KeyboardMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -1,5 +1,12 @@
+//Human Made, AI Edited (11 created, 0 deleted, 1 modified)
 package com.arcticlibrary;
 
+import com.arcticlibrary.ai.ArcticMemories;
+import com.arcticlibrary.entity.ArcticEntities;
+import com.arcticlibrary.inventory.ArcticScreenHandlers;
+import com.arcticlibrary.network.ArcticNetworking;
+import com.arcticlibrary.world.StayLoadedTickets;
+import com.arcticlibrary.world.WorldUtils;
 import net.fabricmc.api.ModInitializer;
 
 import net.minecraft.util.Identifier;
@@ -21,7 +28,12 @@ public class ArcticLibrary implements ModInitializer {
 		// However, some things (like resources) may still be uninitialized.
 		// Proceed with mild caution.
 
-		LOGGER.info("Hello Fabric world!");
+		ArcticMemories.Register();
+		ArcticEntities.Register();
+		ArcticScreenHandlers.Register();
+		ArcticNetworking.register();
+		StayLoadedTickets.Register();
+		WorldUtils.Register();
 	}
 
 	public static Identifier id(String path) {

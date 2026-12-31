@@ -1,0 +1,123 @@
+//Human Made, AI Edited (1 created, 0 deleted, 7 modified)
+package com.arcticlibrary.mixin.vehicle;
+
+import com.arcticlibrary.mixin.entity.LivingEntityAccessor;
+import com.arcticlibrary.entity.FlyingEntity;
+import com.arcticlibrary.entity.SittableEntity;
+import com.arcticlibrary.vehicle.VehicleEntity;
+import net.minecraft.entity.*;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.*;
+import net.minecraft.util.math.*;
+import net.minecraft.world.World;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.*;
+
+@Mixin(MobEntity.class)
+public abstract class MobEntityMixin extends LivingEntity {
+
+    public MobEntityMixin(EntityType<? extends LivingEntity> entityType, World world) {
+        super(entityType, world);
+    }
+
+    @Inject(method = "interactMob",at=@At("HEAD"), cancellable = true)
+    private void interact(PlayerEntity player, Hand hand, CallbackInfoReturnable<ActionResult> cir) {
+        MobEntity base = (MobEntity) (Object) this;
+        if (!(base instanceof Tameable) || !(base instanceof VehicleEntity)) return;
+        var entity = (MobEntity & Tameable & VehicleEntity) base;
+        boolean allowRider = !entity.acceptOnlyOwner() || (entity.getOwnerUuid() != null && entity.getOwnerUuid().equals(player.getUuid()));
+        if (!this.hasPassengers() && !this.isBaby() && allowRider && entity.getOwnerUuid() != null && !player.shouldCancelInteraction()) {
+            player.setYaw(entity.getYaw());
+            player.setPitch(entity.getPitch());
+            player.startRiding(entity, true);
+            cir.setReturnValue(ActionResult.success(entity.getWorld().isClient));
+        }
+    }
+
+    /** Without this the rider can't start sprinting. */
+    @Override
+    public boolean canSprintAsVehicle() {
+        return (Object) this instanceof VehicleEntity || super.canSprintAsVehicle();
+    }
+
+    @Override
+    protected Vec3d getControlledMovementInput(PlayerEntity controllingPlayer, Vec3d movementInput) {
+        if (!((Object) this instanceof VehicleEntity)) return super.getControlledMovementInput(controllingPlayer, movementInput); // Leave everything else alone.
+        // Creative style flight: jump = up, sneak = down. Only while the mob is in its flying state.
+        double vertical = 0;
+        if ((Object) this instanceof FlyingEntity flyer && flyer.isFlying()) {
+            vertical = (((LivingEntityAccessor)controllingPlayer).arctic$isJumping() ? 1 : 0) - (controllingPlayer.isSneaking() ? 1 : 0);
+        }
+        if ((Object) this instanceof SittableEntity sittable && sittable.isSitting())
+            return Vec3d.ZERO;
+        return new Vec3d(
+                controllingPlayer.sidewaysSpeed * 0.5F,
+                vertical,
+                controllingPlayer.forwardSpeed
+        );
+    }
+
+    @Inject(method = "getControllingPassenger",at=@At("HEAD"),cancellable = true)
+    public void getControllingPassenger(CallbackInfoReturnable<LivingEntity> cir) {
+        MobEntity base = (MobEntity) (Object) this;
+        if (!(base instanceof Tameable) || !(base instanceof VehicleEntity)) return;
+        var entity = (MobEntity & Tameable & VehicleEntity) base;
+        if (entity.getOwnerUuid() == null) return;
+        boolean acceptAnyControl = !entity.acceptOnlyOwnerControl();
+        LivingEntity controllingPassenger = entity.getSeatUsers()
+                .stream()
+                .filter(LivingEntity.class::isInstance)
+                .map(LivingEntity.class::cast)
+                .filter(e->entity.getOwnerUuid().equals(e.getUuid()))
+                .findFirst()
+                .orElse(null);
+        if (acceptAnyControl && controllingPassenger == null) controllingPassenger = entity.getSeatUsers()
+                .stream()
+                .filter(LivingEntity.class::isInstance)
+                .map(LivingEntity.class::cast)
+                .findFirst()
+                .orElse(null);
+        cir.setReturnValue(controllingPassenger);
+    }
+
+    @Override
+    protected void tickControlled(PlayerEntity controllingPlayer, Vec3d movementInput) {
+        if ((Object) this instanceof SittableEntity sittable && sittable.isSitting()) movementInput = Vec3d.ZERO;
+        super.tickControlled(controllingPlayer, movementInput);
+        MobEntity base = (MobEntity) (Object) this;
+        if (!(base instanceof Tameable) || !(base instanceof VehicleEntity)) return;
+        VehicleEntity vehicle = (VehicleEntity) base;
+        Vec2f vec2f = this.getControlledRotation(controllingPlayer);
+        this.setRotation(vec2f.y, vec2f.x);
+        this.prevYaw = this.bodyYaw = this.headYaw = this.getYaw();
+        // Not updated while riding, so walking into the mob before getting on would keep cancelling the sprint.
+        controllingPlayer.horizontalCollision = false;
+        if (this.isSprinting() != controllingPlayer.isSprinting()) this.setSprinting(controllingPlayer.isSprinting());
+
+        boolean isFlyer = base instanceof FlyingEntity;
+        boolean flying = isFlyer && ((FlyingEntity) base).isFlying();
+        if (isFlyer) this.setNoGravity(flying); // No gravity while flying, normal gravity once walking.
+
+        // Sprinting only changes the movement speed attribute by itself, not the flying speed.
+        double speed = !flying
+                ? base.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED) * (this.isSprinting() ? vehicle.getWalkingSprintMultiplier() : 1)
+                : base.getAttributeValue(EntityAttributes.GENERIC_FLYING_SPEED) * (this.isSprinting() ? vehicle.getFlyingSprintMultiplier() : 1);
+
+        Vec3d velocity = movementInput
+                .rotateY((float) Math.toRadians(-this.getYaw()))
+                .multiply(speed);
+        // Walking mode: keep vertical velocity so gravity and jumping still work.
+        if (!flying) velocity = new Vec3d(velocity.x, this.getVelocity().y, velocity.z);
+        this.setVelocity(velocity);
+
+        boolean wantsToJump = ((LivingEntityAccessor) controllingPlayer).arctic$isJumping();
+        if (!flying && wantsToJump && this.isOnGround() && vehicle.canJumpWhileRidden()) this.jump();
+    }
+    @Unique
+    protected Vec2f getControlledRotation(LivingEntity controllingPassenger) {
+        return new Vec2f(controllingPassenger.getPitch() * 0.5F, controllingPassenger.getYaw());
+    }
+}
