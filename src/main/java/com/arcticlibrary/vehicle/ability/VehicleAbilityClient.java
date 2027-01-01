@@ -8,6 +8,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.Pair;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 
@@ -15,7 +16,24 @@ import java.util.*;
 
 /** Client-side ability bar rendering and number-key input. */
 public final class VehicleAbilityClient {
-    private static final int MAX_ABILITY_COUNT = 9;
+    private static final Character[] ABILITY_KEYBINDINGS = new Character[]{'1','2','3','4','5','6','7','8','9','0','-','=','[',']','\\'};
+    private static final Pair<Character, Integer>[] KEYBINDING_MAPPINGS = new Pair[] {
+        new Pair<>('1', GLFW.GLFW_KEY_1),
+            new Pair<>('2', GLFW.GLFW_KEY_2),
+            new Pair<>('3', GLFW.GLFW_KEY_3),
+            new Pair<>('4', GLFW.GLFW_KEY_4),
+            new Pair<>('5', GLFW.GLFW_KEY_5),
+            new Pair<>('6', GLFW.GLFW_KEY_6),
+            new Pair<>('7', GLFW.GLFW_KEY_7),
+            new Pair<>('8', GLFW.GLFW_KEY_8),
+            new Pair<>('9', GLFW.GLFW_KEY_9),
+            new Pair<>('0', GLFW.GLFW_KEY_0),
+            new Pair<>('-', GLFW.GLFW_KEY_MINUS),
+            new Pair<>('=', GLFW.GLFW_KEY_EQUAL),
+            new Pair<>('[', GLFW.GLFW_KEY_LEFT_BRACKET),
+            new Pair<>(']', GLFW.GLFW_KEY_RIGHT_BRACKET),
+            new Pair<>('\\', GLFW.GLFW_KEY_BACKSLASH)
+    };
     private static final int MIN_ABILITY_COUNT = 0;
 
     private static int selectedSlot;
@@ -38,7 +56,7 @@ public final class VehicleAbilityClient {
     }
 
     private static int wrapAroundSlot(int selectedSlot) {
-        int maxAbilityIndex = MAX_ABILITY_COUNT - 1;
+        int maxAbilityIndex = ABILITY_KEYBINDINGS.length - 1;
         if (selectedSlot < 0) selectedSlot = maxAbilityIndex; else if (selectedSlot > maxAbilityIndex) selectedSlot = 0;
         return selectedSlot;
     }
@@ -64,8 +82,20 @@ public final class VehicleAbilityClient {
         }
 
         selectedSlot = wrapAroundSlot(selectedSlot);
-        if (key < GLFW.GLFW_KEY_1 || key > GLFW.GLFW_KEY_9) return false;
+        Pair<Character, Integer> selectedKeyMapping = Arrays.stream(KEYBINDING_MAPPINGS)
+                .filter(e->key==e.getRight())
+                .findFirst()
+                .orElse(null);
+        if (selectedKeyMapping == null) return false;
         int slot = key - GLFW.GLFW_KEY_1;
+        if (key < GLFW.GLFW_KEY_0 || key > GLFW.GLFW_KEY_9) {
+            // Need to handle special cases.
+            int index = List.of(ABILITY_KEYBINDINGS)
+                    .indexOf(selectedKeyMapping.getLeft());
+            if (index == -1) return false;
+            slot = index;
+        }
+
 
         if (action == GLFW.GLFW_RELEASE) {
             VehicleAbility released = heldKeys.remove(key);
@@ -166,7 +196,7 @@ public final class VehicleAbilityClient {
                 int fillTop = top + 1 + MathHelper.floor(inner * (1.0f - (float) cooldownLeft));
                 context.fill(x + 1, fillTop, x + slotSize - 1, top + slotSize - 1, 0x7FFFFFFF);
             }
-            context.drawText(client.textRenderer, Integer.toString(i + 1),
+            context.drawText(client.textRenderer, ABILITY_KEYBINDINGS[i].toString(),
                     x + 2, top + 1, 0xFFFFFFFF, true);
         }
     }
