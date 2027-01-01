@@ -1,10 +1,11 @@
-//Human Made, AI Edited (0 created, 1 deleted, 6 modified)
+//Human Made, AI Edited (66 created, 28 deleted, 12 modified)
 package com.arcticlibrary.inverse_kinematics;
 
 import com.arcticlibrary.utils.EntityUtils;
 import com.arcticlibrary.wall_walking.WallTilt;
 import com.arcticlibrary.utils.RotationUtils;
 import com.arcticlibrary.world.CachedWorld;
+import net.minecraft.block.ShapeContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.Identifier;
@@ -15,6 +16,7 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
@@ -32,6 +34,7 @@ import software.bernie.geckolib.model.GeoModel;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -932,9 +935,8 @@ public final class IKSystem {
     private static final float DRAPE_REACH = 16; // How far up and down it looks for ground, in pixels.
     private static final float DRAPE_LYING = 10 / 16f; // Highest a part can be animated to still count as lying down.
     private static final float DRAPE_RAISED = 14 / 16f; // From here on it's held up in the air.
-    private static final float DRAPE_SETTLE = 0.7f; // How much of the gap between it and the ground gets removed.
+    private static final float DRAPE_SMOOTHING = 10; // How fast it moves onto or off a block, higher is snappier.
     private static final float DRAPE_MAX_TURN = (float) Math.toRadians(50);
-    private static final float DRAPE_MAX_SLOPE = 0.6f; // How steep it can go up a step, 1 is straight up.
     private static final float CLAW_HEIGHT = 0.4f / 16f; // The tip is the middle of the claw, this leaves just its point in the ground.
     private static final float CLAW_MAX_TURN = (float) Math.toRadians(75);
     private static final Chain STANCE_CHAIN = new Chain(null, new String[0]).iterations(24);
@@ -1195,7 +1197,7 @@ public final class IKSystem {
             setModelRotation(b[b.length - 1], tipRotation);
         }
 
-        for (int i = 0; i < drapes.length; i++) solveDrape(c.drapes.get(i), i, s, drapes[i], drapeHeights[i], entity, sp, limb, dt);
+        for (int i = 0; i < drapes.length; i++) solveDrape(c.drapes.get(i), i, s, drapes[i], drapeHeights[i], entity, sp, dt);
 
         for (int i = 0; i < claws.length; i++) {
             Stance.Claw claw = c.claws.get(i);
@@ -1217,48 +1219,81 @@ public final class IKSystem {
         }
     }
 
-    private static void solveDrape(Stance.Drape d, int index, StanceState s, GeoBone[] bones, float[] heights, Entity entity, Space sp, float smoothing, double dt) {
-        float[] offsets = s.drapes[index];
+    private static void solveDrape(Stance.Drape d, int index, StanceState s, GeoBone[] bones, float[] heights, Entity entity, Space sp, double dt) {
+        float[] offsets = s.drapes[index], speeds = s.drapeSpeeds[index];
         boolean active = d.condition().test(entity);
         s.drapeWeights[index] += ((active ? 1 : 0) - s.drapeWeights[index]) * approach(6, dt);
         if (!active && s.drapeWeights[index] < 0.001f) {
             s.drapeWeights[index] = 0;
             Arrays.fill(offsets, 0);
+            Arrays.fill(speeds, 0);
             return;
         }
         float weight = s.drapeWeights[index] * s.weight;
 
-        for (int i = 0; i < bones.length; i++) {
-            Vector3f start = jointPos(bones[i]);
+        int n = bones.length;
+        double[] x = new double[n + 1], y = new double[n + 1], z = new double[n + 1];
+        double[] flat = new double[n + 1], lying = new double[n + 1], radius = new double[n + 1];
+        for (int i = 0; i <= n; i++) {
+            Vector3f joint = i == 0 ? jointPos(bones[0]) : drapeEnd(d, bones, i - 1);
+            Vec3d point = sp.world(new Vector3f(joint.x, 0, joint.z));
+            x[i] = point.x;
+            y[i] = joint.y * sp.scale;
+            z[i] = point.z;
+            float height = i == 0 ? joint.y : heights[i - 1];
+            flat[i] = height * sp.scale;
+            lying[i] = 1 - MathHelper.clamp((height - DRAPE_LYING) / (DRAPE_RAISED - DRAPE_LYING), 0, 1);
+            radius[i] = getRadius(d, bones, i) * sp.scale;
+        }
+
+        double reach = DRAPE_REACH / 16 * sp.scale;
+        Map<Long, List<DrapeSolver.Surface>> columns = new HashMap<>();
+        DrapeSolver.Ground ground = (blockX, blockZ) -> columns.computeIfAbsent(BlockPos.asLong(blockX, 0, blockZ),
+                key -> findSurfaces(entity, blockX, blockZ, sp.origin.y, reach));
+        double[] goals = new DrapeSolver(ground, radius, d.side() * sp.scale, reach, DRAPE_MAX_TURN).solve(x, y, z, flat, lying);
+
+        float fade = (float) Math.exp(-DRAPE_SMOOTHING * dt);
+        for (int i = 0; i < n; i++) {
+            // Starts and stops slowly, so it slides over blocks instead of snapping onto them.
+            float goal = (float) (goals[i + 1] / sp.scale) - heights[i];
+            float distance = offsets[i] - goal;
+            float change = (float) ((speeds[i] + DRAPE_SMOOTHING * distance) * dt);
+            speeds[i] = (speeds[i] - DRAPE_SMOOTHING * change) * fade;
+            offsets[i] = goal + (distance + change) * fade;
+
             Vector3f end = drapeEnd(d, bones, i);
-            Vector3f along = new Vector3f(end).sub(start);
-            float horizontal = (float) Math.sqrt(along.x * along.x + along.z * along.z);
-            float sideX = horizontal < 1.0e-4f ? 0 : -along.z / horizontal * d.side();
-            float sideZ = horizontal < 1.0e-4f ? 0 : along.x / horizontal * d.side();
-
-            // Lowest the end can be without any part of this bone being in the ground.
-            float lowest = Float.NEGATIVE_INFINITY, endGround = 0;
-            int samples = Math.max(1, (int) Math.ceil(along.length() * sp.scale)); // At least one for every block.
-            for (int j = 1; j <= samples; j++) {
-                float t = (float) j / samples;
-                float x = start.x + along.x * t, z = start.z + along.z * t;
-                float left = groundBelow(entity, sp, x + sideX, z + sideZ, DRAPE_REACH, DRAPE_REACH);
-                float right = groundBelow(entity, sp, x - sideX, z - sideZ, DRAPE_REACH, DRAPE_REACH);
-                // Walls (positive infinity) can't be climbed, so those don't count.
-                float ground = left == Float.POSITIVE_INFINITY ? right : right == Float.POSITIVE_INFINITY ? left : Math.max(left, right);
-                if (j == samples) endGround = ground == Float.POSITIVE_INFINITY ? 0 : Math.max(ground, -DRAPE_REACH / 16f);
-                if (Float.isInfinite(ground)) continue;
-                lowest = Math.max(lowest, (ground + getRadius(d, bones, i + t) - start.y * (1 - t)) / t);
-            }
-            lowest = Math.min(lowest, start.y + along.length() * DRAPE_MAX_SLOPE);
-
-            float lying = 1 - MathHelper.clamp((heights[i] - DRAPE_LYING) / (DRAPE_RAISED - DRAPE_LYING), 0, 1);
-            float gap = Math.max(heights[i] - getRadius(d, bones, i + 1), 0);
-            float height = Math.max(heights[i] + (endGround - gap * DRAPE_SETTLE) * lying, lowest);
-
-            offsets[i] += (height - heights[i] - offsets[i]) * smoothing;
             turnToHeight(bones[i], end, MathHelper.lerp(weight, end.y, heights[i] + offsets[i]), DRAPE_MAX_TURN);
         }
+    }
+
+    /** The first ground above or below the feet that has space on top, so ceilings don't count. */
+    private static List<DrapeSolver.Surface> findSurfaces(Entity entity, int x, int z, double feet, double reach) {
+        World world = entity.getWorld();
+        ShapeContext context = ShapeContext.of(entity);
+        BlockPos.Mutable pos = new BlockPos.Mutable(x, MathHelper.floor(feet + 0.01), z);
+        VoxelShape shape = world.getBlockState(pos).getCollisionShape(world, pos, context);
+        if (shape.isEmpty()) {
+            while (shape.isEmpty()) {
+                pos.move(Direction.DOWN);
+                if (pos.getY() + 1 < feet - reach) return List.of();
+                shape = world.getBlockState(pos).getCollisionShape(world, pos, context);
+            }
+        } else {
+            while (true) {
+                if (pos.getY() > feet + reach) return List.of(new DrapeSolver.Surface(x, z, x + 1, z + 1, DrapeSolver.WALL));
+                pos.move(Direction.UP);
+                VoxelShape above = world.getBlockState(pos).getCollisionShape(world, pos, context);
+                if (above.isEmpty()) break;
+                shape = above;
+            }
+            pos.move(Direction.DOWN);
+        }
+
+        List<DrapeSolver.Surface> surfaces = new ArrayList<>();
+        for (Box box : shape.getBoundingBoxes()) {
+            surfaces.add(new DrapeSolver.Surface(x + box.minX, z + box.minZ, x + box.maxX, z + box.maxZ, pos.getY() + box.maxY - feet));
+        }
+        return surfaces;
     }
 
     private static float getRadius(Stance.Drape d, GeoBone[] bones, float bone) {
@@ -1362,6 +1397,7 @@ public final class IKSystem {
         final float[] ground;
         final float[] claws;
         final float[][] drapes;
+        final float[][] drapeSpeeds;
         final float[] drapeWeights;
         float body;
         float weight;
@@ -1372,6 +1408,8 @@ public final class IKSystem {
             this.claws = new float[stance.claws.size()];
             this.drapes = new float[stance.drapes.size()][];
             for (int i = 0; i < this.drapes.length; i++) this.drapes[i] = new float[stance.drapes.get(i).bones().length];
+            this.drapeSpeeds = new float[this.drapes.length][];
+            for (int i = 0; i < this.drapes.length; i++) this.drapeSpeeds[i] = new float[this.drapes[i].length];
             this.drapeWeights = new float[this.drapes.length];
         }
 
@@ -1379,6 +1417,7 @@ public final class IKSystem {
             Arrays.fill(ground, 0);
             Arrays.fill(claws, 0);
             for (float[] drape : drapes) Arrays.fill(drape, 0);
+            for (float[] speeds : drapeSpeeds) Arrays.fill(speeds, 0);
             Arrays.fill(drapeWeights, 0);
             body = 0;
             weight = 0;
