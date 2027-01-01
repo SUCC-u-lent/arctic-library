@@ -87,15 +87,9 @@ public final class VehicleAbilityClient {
                 .findFirst()
                 .orElse(null);
         if (selectedKeyMapping == null) return false;
-        int slot = key - GLFW.GLFW_KEY_1;
-        if (key < GLFW.GLFW_KEY_0 || key > GLFW.GLFW_KEY_9) {
-            // Need to handle special cases.
-            int index = List.of(ABILITY_KEYBINDINGS)
-                    .indexOf(selectedKeyMapping.getLeft());
-            if (index == -1) return false;
-            slot = index;
-        }
-
+        // Not key - GLFW_KEY_1, the 0 key is before 1 so that would be -1.
+        int slot = List.of(ABILITY_KEYBINDINGS).indexOf(selectedKeyMapping.getLeft());
+        if (slot == -1) return false;
 
         if (action == GLFW.GLFW_RELEASE) {
             VehicleAbility released = heldKeys.remove(key);
