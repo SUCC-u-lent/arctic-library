@@ -1,4 +1,4 @@
-//Human Made, AI Edited (49 created, 2 deleted, 15 modified)
+//Human Made, AI Edited (52 created, 2 deleted, 18 modified)
 package com.arcticlibrary.mixin.vehicle;
 
 import com.arcticlibrary.mixin.entity.LivingEntityAccessor;
@@ -144,8 +144,9 @@ public abstract class MobEntityMixin extends LivingEntity implements PassengerCo
                 .multiply(speed);
         if (swimming) {
             velocity = velocity.multiply(vehicle.getSwimmingMultiplier());
-            // Stops at the surface instead of jumping out of it, except at a shore so it can get back on land.
-            if (velocity.y > 0) velocity = new Vec3d(velocity.x, this.horizontalCollision ? Math.max(velocity.y, arctic$CLIMB_SPEED) : Math.clamp(vehicle.getDepthLeft(), 0, velocity.y), velocity.z);
+            // Stops at the surface instead of jumping out of it, and sinks until it's deep enough. Except at a shore, so it can get back on land.
+            boolean climbing = velocity.y > 0 && this.horizontalCollision;
+            velocity = new Vec3d(velocity.x, climbing ? Math.max(velocity.y, arctic$CLIMB_SPEED) : Math.min(velocity.y, Math.max(vehicle.getDepthLeft(), -arctic$SINK_SPEED)), velocity.z);
         }
         // Walking mode: keep vertical velocity so gravity and jumping still work.
         else if (!flying) velocity = new Vec3d(velocity.x, this.getVelocity().y, velocity.z);
@@ -155,11 +156,13 @@ public abstract class MobEntityMixin extends LivingEntity implements PassengerCo
         if (!flying && !swimming && wantsToJump && this.isOnGround() && vehicle.canJumpWhileRidden()) this.jump();
     }
     @Unique private static final double arctic$CLIMB_SPEED = 0.42; // Enough to get up one block after leaving the water.
+    @Unique private static final double arctic$SINK_SPEED = 0.2;
     @Unique
     private boolean arctic$isSwimmingRidden() {
         if (!((Object) this instanceof VehicleEntity vehicle) || !vehicle.canSwimWhileRidden() || !this.isTouchingWater()) return false;
         if (vehicle.getDepthLeft() >= 0) return true;
-        // Not deep enough, but it's swimming against a shore.
+        // Not deep enough, so it walks if it's on the ground. Going up means it's jumping or climbing out.
+        if (!this.isOnGround() && this.getVelocity().y <= 0.05) return true;
         return this.horizontalCollision && this.getControllingPassenger() instanceof PlayerEntity rider && ((LivingEntityAccessor) rider).arctic$isJumping();
     }
     @Unique
