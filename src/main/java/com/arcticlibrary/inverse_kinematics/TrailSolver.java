@@ -34,9 +34,10 @@ final class TrailSolver {
      * @param length How long every bone is, seen from above.
      * @param animated Which way the animation points them, only used to start with.
      * @param size How many blocks a block of the model is.
+     * @param waveStrength From 0 (straight) to 1.
      * @return The direction of every bone.
      */
-    double[] solve(double x, double z, double behind, double[] length, double[] animated, double size, double time, double dt) {
+    double[] solve(double x, double z, double behind, double[] length, double[] animated, double size, double time, double dt, double waveStrength) {
         int n = length.length;
         double total = 0;
         for (double l : length) total += l;
@@ -72,7 +73,7 @@ final class TrailSolver {
         double along = 0;
         for (int i = 0; i < n; i++) {
             along += length[i] / 2;
-            double strength = Math.min(i / 2.0, 1);
+            double strength = Math.min(i / 2.0, 1) * waveStrength;
             double curve = wave * Math.sin((travelled - along) / (waveLength * size) * Math.PI * 2);
             double sway = wave <= 0 ? 0 : IDLE_SWAY * Math.sin(time * IDLE_SPEED - i * 0.7);
             result[i] = angles[i] + (curve + sway) * strength;

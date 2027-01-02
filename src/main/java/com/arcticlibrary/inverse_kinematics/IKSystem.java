@@ -1,4 +1,4 @@
-//Human Made, AI Edited (173 created, 28 deleted, 13 modified)
+//Human Made, AI Edited (180 created, 28 deleted, 14 modified)
 package com.arcticlibrary.inverse_kinematics;
 
 import com.arcticlibrary.utils.EntityUtils;
@@ -940,6 +940,7 @@ public final class IKSystem {
         private float wave = 0;
         private float waveLength = 64;
         private Predicate<Entity> condition = e -> true;
+        private Predicate<Entity> waveCondition = e -> true;
         private boolean disabled;
 
         private Trail(Vector3f tip, String[] bones) { this.tip = tip; this.bones = bones; }
@@ -955,6 +956,9 @@ public final class IKSystem {
          */
         public Trail wave(float degrees, float length) { this.wave = degrees; this.waveLength = length; return this; }
 
+        /** Only slither while this is true, else it still follows but is straight. */
+        public Trail waveWhen(Predicate<Entity> condition) { this.waveCondition = condition; return this; }
+
         /** Uses just the animation while this is false. */
         public Trail when(Predicate<Entity> condition) { this.condition = condition; return this; }
     }
@@ -962,6 +966,7 @@ public final class IKSystem {
     private static final class TrailState {
         final TrailSolver solver;
         float weight;
+        float wave = 1;
         double lastTime = -1;
 
         TrailState(Trail c) {
@@ -991,6 +996,8 @@ public final class IKSystem {
             return;
         }
 
+        s.wave += ((c.waveCondition.test(entity) ? 1 : 0) - s.wave) * approach(3, dt);
+
         int n = c.bones.length;
         GeoBone[] bones = new GeoBone[n];
         for (int i = 0; i < n; i++) {
@@ -1006,7 +1013,7 @@ public final class IKSystem {
             animated[i] = angle(joints[i], joints[i + 1]);
         }
         double behind = angle(sp.origin, sp.world(new Vector3f(0, 0, 1)));
-        double[] goals = s.solver.solve(joints[0].x, joints[0].z, behind, length, animated, sp.scale, time, dt);
+        double[] goals = s.solver.solve(joints[0].x, joints[0].z, behind, length, animated, sp.scale, time, dt, s.wave);
 
         for (int i = 0; i < n; i++) {
             if (length[i] < 1.0e-4) continue; // Points straight up or down.
