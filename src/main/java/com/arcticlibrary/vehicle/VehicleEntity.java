@@ -1,4 +1,4 @@
-//Human Made, AI Edited (26 created, 0 deleted, 8 modified)
+//Human Made, AI Edited (38 created, 0 deleted, 8 modified)
 package com.arcticlibrary.vehicle;
 
 import com.arcticlibrary.model.GeoModelProvider;
@@ -7,6 +7,7 @@ import com.arcticlibrary.mixin.entity.EntityInvoker;
 import com.arcticlibrary.model.GlobalGeoBone;
 import net.minecraft.entity.*;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.util.Arm;
 import net.minecraft.util.math.*;
 import org.joml.*;
@@ -65,6 +66,17 @@ public interface VehicleEntity {
     default boolean forceCameraToFakeModel() { return false; }
     /** If pressing jump makes it jump while it isn't flying. How high is up to its {@link net.minecraft.entity.attribute.EntityAttributes#GENERIC_JUMP_STRENGTH}. */
     default boolean canJumpWhileRidden() { return true; }
+    /** If the rider can steer it up and down in water, with jump and sneak. Without this it just slowly sinks. */
+    default boolean canSwimWhileRidden() { return false; }
+    /** How much faster it is in water than on land. */
+    default float getSwimmingMultiplier() { return 1; }
+    /** How deep it has to be in the water to swim, compared to its height. It floats at this height, in less deep water it walks on the ground. */
+    default float getSwimmingDepth() { return 0.4f; }
+    /** How much deeper it is than it has to be to swim, in blocks. Negative if it isn't deep enough. */
+    default double getDepthLeft() {
+        Entity entity = (Entity)this;
+        return entity.getFluidHeight(FluidTags.WATER) - entity.getHeight() * this.getSwimmingDepth();
+    }
     /** How much faster it flies while the rider is sprinting. */
     default float getFlyingSprintMultiplier() { return 1.5f; }
     /** How much faster it walks while the rider is sprinting. */

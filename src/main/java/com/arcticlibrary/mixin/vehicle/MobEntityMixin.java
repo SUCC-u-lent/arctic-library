@@ -1,4 +1,4 @@
-//Human Made, AI Edited (34 created, 2 deleted, 12 modified)
+//Human Made, AI Edited (49 created, 2 deleted, 15 modified)
 package com.arcticlibrary.mixin.vehicle;
 
 import com.arcticlibrary.mixin.entity.LivingEntityAccessor;
@@ -71,7 +71,7 @@ public abstract class MobEntityMixin extends LivingEntity implements PassengerCo
         if (!((Object) this instanceof VehicleEntity)) return super.getControlledMovementInput(controllingPlayer, movementInput); // Leave everything else alone.
         // Creative style flight: jump = up, sneak = down. Only while the mob is in its flying state.
         double vertical = 0;
-        if ((Object) this instanceof FlyingEntity flyer && flyer.isFlying()) {
+        if (((Object) this instanceof FlyingEntity flyer && flyer.isFlying()) || this.arctic$isSwimmingRidden()) {
             vertical = (((LivingEntityAccessor)controllingPlayer).arctic$isJumping() ? 1 : 0) - (controllingPlayer.isSneaking() ? 1 : 0);
         }
         if ((Object) this instanceof SittableEntity sittable && sittable.isSitting())
@@ -132,6 +132,8 @@ public abstract class MobEntityMixin extends LivingEntity implements PassengerCo
         boolean flying = isFlyer && ((FlyingEntity) base).isFlying();
         if (isFlyer) this.setNoGravity(flying); // No gravity while flying, normal gravity once walking.
 
+        boolean swimming = !flying && this.arctic$isSwimmingRidden();
+
         // Sprinting only changes the movement speed attribute by itself, not the flying speed.
         double speed = !flying
                 ? base.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED) * (this.isSprinting() ? vehicle.getWalkingSprintMultiplier() : 1)
@@ -140,12 +142,25 @@ public abstract class MobEntityMixin extends LivingEntity implements PassengerCo
         Vec3d velocity = movementInput
                 .rotateY((float) Math.toRadians(-this.getYaw()))
                 .multiply(speed);
+        if (swimming) {
+            velocity = velocity.multiply(vehicle.getSwimmingMultiplier());
+            // Stops at the surface instead of jumping out of it, except at a shore so it can get back on land.
+            if (velocity.y > 0) velocity = new Vec3d(velocity.x, this.horizontalCollision ? Math.max(velocity.y, arctic$CLIMB_SPEED) : Math.clamp(vehicle.getDepthLeft(), 0, velocity.y), velocity.z);
+        }
         // Walking mode: keep vertical velocity so gravity and jumping still work.
-        if (!flying) velocity = new Vec3d(velocity.x, this.getVelocity().y, velocity.z);
+        else if (!flying) velocity = new Vec3d(velocity.x, this.getVelocity().y, velocity.z);
         this.setVelocity(velocity);
 
         boolean wantsToJump = ((LivingEntityAccessor) controllingPlayer).arctic$isJumping();
-        if (!flying && wantsToJump && this.isOnGround() && vehicle.canJumpWhileRidden()) this.jump();
+        if (!flying && !swimming && wantsToJump && this.isOnGround() && vehicle.canJumpWhileRidden()) this.jump();
+    }
+    @Unique private static final double arctic$CLIMB_SPEED = 0.42; // Enough to get up one block after leaving the water.
+    @Unique
+    private boolean arctic$isSwimmingRidden() {
+        if (!((Object) this instanceof VehicleEntity vehicle) || !vehicle.canSwimWhileRidden() || !this.isTouchingWater()) return false;
+        if (vehicle.getDepthLeft() >= 0) return true;
+        // Not deep enough, but it's swimming against a shore.
+        return this.horizontalCollision && this.getControllingPassenger() instanceof PlayerEntity rider && ((LivingEntityAccessor) rider).arctic$isJumping();
     }
     @Unique
     protected Vec2f getControlledRotation(LivingEntity controllingPassenger) {

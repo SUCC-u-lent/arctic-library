@@ -1,4 +1,4 @@
-//Human Made, AI Edited (0 created, 18 deleted, 16 modified)
+//Human Made, AI Edited (7 created, 18 deleted, 16 modified)
 package com.arcticlibrary.mixin.vehicle;
 
 import com.arcticlibrary.entity.FlyingEntity;
@@ -39,6 +39,13 @@ public class PlayerEntityMixin {
         if (vehicle instanceof WallWalker && vehicle instanceof LivingEntity climber) {
             // Sneaking holds onto the wall instead. Has to be pressed again to get off after reaching the ground.
             if (justPressed) arctic$dismountArmed = !climber.isClimbing();
+            if (!sneaking) arctic$dismountArmed = false;
+            cir.setReturnValue(cir.getReturnValue() && arctic$dismountArmed);
+            return;
+        }
+        if (vehicle instanceof VehicleEntity swimmer && swimmer.canSwimWhileRidden() && vehicle.isTouchingWater()) {
+            // Sneaking swims down instead. Only gets off if it was pressed while standing on the ground.
+            if (justPressed) arctic$dismountArmed = vehicle.isOnGround();
             if (!sneaking) arctic$dismountArmed = false;
             cir.setReturnValue(cir.getReturnValue() && arctic$dismountArmed);
             return;
