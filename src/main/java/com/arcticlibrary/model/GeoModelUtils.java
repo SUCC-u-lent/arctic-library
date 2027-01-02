@@ -1,4 +1,4 @@
-//Human Made, AI Edited (0 created, 0 deleted, 3 modified)
+//Human Made, AI Edited (6 created, 0 deleted, 3 modified)
 package com.arcticlibrary.model;
 
 import com.arcticlibrary.entity.SixAxisEntity;
@@ -48,6 +48,12 @@ public class GeoModelUtils {
         List<GeoBone> bones = new ArrayList<>( root.getChildBones() );
         root.getChildBones().forEach(b->__recurseFlatten(bones,b));
         return bones;
+    }
+    /** Also true if one of its parents hides it. */
+    public static boolean isHidden(GeoBone bone) {
+        for (GeoBone parent = bone.getParent(); parent != null; parent = parent.getParent())
+            if (parent.isHidingChildren()) return true;
+        return bone.isHidden();
     }
     public static List<GeoBone> getParentPath(BakedGeoModel model, GeoBone target) {
         List<GeoBone> path = new ArrayList<>();

@@ -1,4 +1,4 @@
-//Human Made, AI Edited (0 created, 2 deleted, 5 modified)
+//Human Made, AI Edited (8 created, 2 deleted, 5 modified)
 package com.arcticlibrary.model;
 
 import com.arcticlibrary.ArcticLibrary;
@@ -8,6 +8,7 @@ import net.minecraft.util.math.Box;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.cache.object.*;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface GeoModelProvider extends GeoEntity {
@@ -19,6 +20,13 @@ public interface GeoModelProvider extends GeoEntity {
         }catch (Exception ignored) {}
         return null;
     }
+    /**
+     * The red boxes around its bones while hitboxes are shown (F3 + B). Anything done to the list is what gets drawn, only on the client.
+     * <pre><code> boxes.clear(); // Hide all of them
+     * boxes.removeIf(box -> box.isPartOf("head")); // Hide the head and everything on it
+     * boxes.replaceAll(box -> box.isBone("body") ? box.withColor(0, 1, 0, 1) : box); // Make one green </code></pre>
+     */
+    default void editDebugBoxes(List<DebugBox> boxes) {}
     private void logNoModelWarning(String translationKey) {
         ArcticLibrary.LOGGER.warn("Failed to get model for: {}", translationKey);
     }
