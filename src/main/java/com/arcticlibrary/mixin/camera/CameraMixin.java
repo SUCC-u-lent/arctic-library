@@ -1,7 +1,8 @@
-//Human Made, AI Edited (1 created, 0 deleted, 3 modified)
+//Human Made, AI Edited (12 created, 0 deleted, 3 modified)
 package com.arcticlibrary.mixin.camera;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import com.arcticlibrary.camera.CameraOverrideClient;
 import com.arcticlibrary.model.GeoModelProvider;
 import com.arcticlibrary.vehicle.VehicleEntity;
 import com.arcticlibrary.fake_player.*;
@@ -17,6 +18,7 @@ import net.minecraft.world.*;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import software.bernie.geckolib.animatable.GeoAnimatable;
 
 @Mixin(Camera.class)
@@ -167,5 +169,14 @@ public abstract class CameraMixin {
             this.setRotation(direction != null ? direction.asRotation() - 180.0F : 0.0F, 0.0F);
         }
         this.setRotation(yaw,pitch);
+    }
+
+    /** See {@link com.arcticlibrary.camera.CameraOverride}. */
+    @Inject(method = "update", at= @At("TAIL"))
+    private void updateCameraOverride(BlockView area, Entity focusedEntity, boolean thirdPerson, boolean inverseView, float tickDelta, CallbackInfo ci) {
+        CameraOverrideClient.View view = CameraOverrideClient.getView(tickDelta);
+        if (view == null) return;
+        this.setRotation(view.yaw(), view.pitch());
+        this.setPos(view.position().x, view.position().y, view.position().z);
     }
 }

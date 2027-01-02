@@ -22,6 +22,7 @@
 	],
 	"client": [
 		"camera.CameraMixin",
+		"camera.CameraPerspectiveMixin",
 		"fake_player.EntityRenderDispatcherAccessor",
 		"fake_player.EntityRendererMixin",
 		"fake_player.FeatureRendererMixin",
