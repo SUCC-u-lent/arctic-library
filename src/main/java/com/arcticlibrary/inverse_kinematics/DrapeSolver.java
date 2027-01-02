@@ -17,6 +17,7 @@ final class DrapeSolver {
     private static final int STEPS = 12;
     private static final double SETTLE = 0.7; // How much of the gap between it and the ground gets removed.
     private static final double MAX_SLOPE = 0.6; // How steep it can go up a step, 1 is straight up.
+    private static final double HANGING = 0.03; // How easily the start of a bone gets lifted when the rest hangs off an edge.
 
     /** What can be stood on in a column of blocks. Empty if there's nothing in reach. */
     interface Ground { List<Surface> at(int x, int z); }
@@ -90,6 +91,7 @@ final class DrapeSolver {
         int i = contact.bone();
         // It's thicker measured straight down when it's tilted.
         double thickness = 1 / Math.max(flatness[i], 0.6);
+        thickness = 1 + (thickness - 1) * Math.min(Math.min(at, 1 - at) * 4, 1); // Not at the joints though, those are round.
         double needed = contact.top() + lerp(at, radius[i], radius[i + 1]) * thickness;
         // The first joint can't be lifted, so if that's in the ground it comes out towards the end of the bone.
         if (i == 0 && contact.from() <= 0) needed -= Math.max(contact.top() + radius[0] * thickness - heights[0], 0) * (1 - at);
@@ -100,8 +102,10 @@ final class DrapeSolver {
             heights[1] += missing / Math.max(at, 0.25);
             return;
         }
-        double share = missing / ((1 - at) * (1 - at) + at * at);
-        heights[i] += share * (1 - at);
+        // Hanging off an edge, so the part that hangs gets lifted instead of the part that's still on the ground.
+        double start = heights[i + 1] < heights[i] ? (1 - at) * HANGING : 1 - at;
+        double share = missing / ((1 - at) * start + at * at);
+        heights[i] += share * start;
         heights[i + 1] += share * at;
     }
 
