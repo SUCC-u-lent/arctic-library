@@ -1,4 +1,4 @@
-//Human Made, AI Edited (12 created, 18 deleted, 22 modified)
+//Human Made, AI Edited (18 created, 24 deleted, 26 modified)
 package com.arcticlibrary.mixin.vehicle;
 
 import com.arcticlibrary.entity.DelayedDismount;
@@ -74,21 +74,21 @@ public abstract class PlayerEntityMixin {
     @Inject(method = "tick", at=@At("HEAD"))
     private void dropPlayerTick(CallbackInfo ci) {
         PlayerEntity player = (PlayerEntity) (Object) this;
-        if (arctic$dismountAt < 0) return;
-        if (!(player.getVehicle() instanceof DelayedDismount dd)) {
-            arctic$dismountAt = -1; // Got off some other way, else the next ride would skip the animation.
-            return;
-        }
-        if (player.age < arctic$dismountAt) return;
-        player.stopRiding();
-        arctic$dismountAt = -1; // Unlock lock.
-        dd.onDismounted();
+        // Got off some other way, else the next ride would skip the animation.
+        // Don't let them off in here, after this the server puts players back to where they were before their tick.
+        if (arctic$dismountAt >= 0 && !(player.getVehicle() instanceof DelayedDismount)) arctic$dismountAt = -1;
     }
 
     @Inject(method = "shouldDismount", at=@At("RETURN"), cancellable = true)
     private void preventDismount(CallbackInfoReturnable<Boolean> cir) {
         PlayerEntity player = (PlayerEntity) (Object) this;
         Entity vehicle = player.getVehicle();
+        if (vehicle instanceof DelayedDismount dd && arctic$dismountAt >= 0 && player.age >= arctic$dismountAt) {
+            arctic$dismountAt = -1; // Unlock lock.
+            cir.setReturnValue(true); // Done with the animation, doesn't matter if they're still sneaking.
+            dd.onDismounted();
+            return;
+        }
         boolean permitDismount = arctic$canDismount(cir.getReturnValue());
         if (!permitDismount){
             cir.setReturnValue(false);
@@ -96,7 +96,7 @@ public abstract class PlayerEntityMixin {
         }
         boolean shouldJamAnyway = false;
         if (vehicle instanceof DelayedDismount dd) {
-            shouldJamAnyway = true; // dropPlayerTick lets them off.
+            shouldJamAnyway = true; // Lets them off above, once the time has passed.
             if (arctic$dismountAt < 0) {
                 arctic$dismountAt = player.age + dd.getDismountTime();
                 dd.onDismountStart();
