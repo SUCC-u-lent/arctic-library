@@ -7,13 +7,21 @@ import net.minecraft.client.option.Perspective;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Without this the hand, the crosshair and the texture of the block they're stuck in would still be drawn in first person. */
 @Mixin(GameOptions.class)
 public class CameraPerspectiveMixin {
     @Inject(method = "getPerspective", at = @At("HEAD"), cancellable = true)
-    private void arctic$seeThemselves(CallbackInfoReturnable<Perspective> cir) {
-        if (CameraOverrideClient.isActive()) cir.setReturnValue(Perspective.THIRD_PERSON_BACK);
+    private void arctic$forcePerspective(CallbackInfoReturnable<Perspective> cir) {
+        Perspective forced = CameraOverrideClient.getForcedPerspective();
+        if (forced != null) cir.setReturnValue(forced);
+    }
+
+    /** Else pressing F5 would still change what they get back afterwards. */
+    @Inject(method = "setPerspective", at = @At("HEAD"), cancellable = true)
+    private void arctic$keepPerspective(Perspective perspective, CallbackInfo ci) {
+        if (CameraOverrideClient.getForcedPerspective() != null) ci.cancel();
     }
 }

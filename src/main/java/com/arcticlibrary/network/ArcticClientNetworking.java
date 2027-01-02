@@ -1,4 +1,4 @@
-//Human Made, AI Edited (14 created, 12 deleted, 12 modified)
+//Human Made, AI Edited (16 created, 12 deleted, 12 modified)
 package com.arcticlibrary.network;
 
 import net.fabricmc.loader.api.FabricLoader;
@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import com.arcticlibrary.anger.AngerUpdatePacket;
 import com.arcticlibrary.animation.AnimationPacket;
 import com.arcticlibrary.camera.CameraOverridePacket;
+import com.arcticlibrary.camera.ForcedPerspectivePacket;
 import com.arcticlibrary.physics.JiggleImpulsePacket;
 import com.arcticlibrary.vehicle.PassengerControlPacket;
 import com.arcticlibrary.vehicle.PassengerSeatPacket;
@@ -38,6 +39,7 @@ public final class ArcticClientNetworking {
 		ClientPlayNetworking.registerGlobalReceiver(PassengerSeatPacket.ID, PassengerSeatPacket::onGlobalPacketReceived);
 		ClientPlayNetworking.registerGlobalReceiver(PassengerControlPacket.ID, PassengerControlPacket::onGlobalPacketReceived);
 		ClientPlayNetworking.registerGlobalReceiver(CameraOverridePacket.ID, CameraOverridePacket::onGlobalPacketReceived);
+		ClientPlayNetworking.registerGlobalReceiver(ForcedPerspectivePacket.ID, ForcedPerspectivePacket::onGlobalPacketReceived);
 		ClientPlayNetworking.registerGlobalReceiver(VehicleAbilityCooldownPacket.ID, VehicleAbilityCooldownPacket::onGlobalPacketReceived);
 		if (FabricLoader.getInstance().isModLoaded("veil")) ShapesClient.init(); // They're drawn with Veil.
 		LoopsClient.init();

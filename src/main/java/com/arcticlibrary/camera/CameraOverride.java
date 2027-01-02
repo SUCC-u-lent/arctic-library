@@ -7,8 +7,10 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Takes the camera of a player away from them. Called on the server.
@@ -53,10 +55,20 @@ public final class CameraOverride {
         new CameraOverridePacket(true, position, lookAt, ticks).send(serverPlayer);
     }
 
-    /** Gives them their own camera back. */
+    /**
+     * Locks them into a perspective, F5 doesn't do anything until it's cleared. Works with and without moving the camera.
+     * They get back the one they had before. Also ends when they respawn or change dimension.
+     * @param perspective null to let them choose again.
+     */
+    public static void setPerspective(PlayerEntity player, @Nullable ForcedPerspective perspective) {
+        if (player instanceof ServerPlayerEntity serverPlayer) new ForcedPerspectivePacket(Optional.ofNullable(perspective)).send(serverPlayer);
+    }
+
+    /** Gives them their own camera and perspective back. */
     public static void clear(PlayerEntity player) {
         if (!(player instanceof ServerPlayerEntity serverPlayer)) return;
         PANS.remove(player);
         new CameraOverridePacket(false, Vec3d.ZERO, Vec3d.ZERO, 0).send(serverPlayer);
+        setPerspective(player, null);
     }
 }

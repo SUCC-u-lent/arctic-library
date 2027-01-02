@@ -2,6 +2,7 @@
 package com.arcticlibrary.camera;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.Perspective;
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.MathHelper;
@@ -15,6 +16,9 @@ public final class CameraOverrideClient {
     private static View from;
     private static Vec3d position, lookAt;
     private static int startAge, ticks;
+
+    private static @Nullable Entity perspectiveViewer;
+    private static Perspective perspective;
 
     private CameraOverrideClient() {}
 
@@ -30,6 +34,22 @@ public final class CameraOverrideClient {
     }
 
     static void clear() { viewer = null; }
+
+    static void forcePerspective(MinecraftClient client, @Nullable ForcedPerspective forced) {
+        perspectiveViewer = forced == null ? null : client.player;
+        if (forced != null) perspective = switch (forced) {
+            case FIRST_PERSON -> Perspective.FIRST_PERSON;
+            case THIRD_PERSON_BACK -> Perspective.THIRD_PERSON_BACK;
+            case THIRD_PERSON_FRONT -> Perspective.THIRD_PERSON_FRONT;
+        };
+    }
+
+    /** @return null if they can choose themselves. */
+    public static @Nullable Perspective getForcedPerspective() {
+        if (perspectiveViewer != null && perspectiveViewer != MinecraftClient.getInstance().getCameraEntity()) perspectiveViewer = null;
+        if (perspectiveViewer != null) return perspective;
+        return isActive() ? Perspective.THIRD_PERSON_BACK : null; // So they see themselves.
+    }
 
     public static boolean isActive() {
         if (viewer != null && viewer != MinecraftClient.getInstance().getCameraEntity()) clear();
