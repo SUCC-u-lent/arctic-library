@@ -1,4 +1,4 @@
-//Human Made, AI Edited (0 created, 0 deleted, 5 modified)
+//Human Made, AI Edited (1 created, 0 deleted, 7 modified)
 package com.arcticlibrary.physics;
 import com.arcticlibrary.wall_walking.WallTilt;
 import com.arcticlibrary.mixin.entity.EntityInvoker;
@@ -67,7 +67,7 @@ public class PartPhysics<E extends Entity & GeoAnimatable> {
 	) {
 		public static PhysicsSetting forBust(GeoBone geoBone, boolean recursive) {
 			// Pitch + is up. It spins around the middle of the cube, so any more than this and you can tell it's a box.
-			return forBust(geoBone, recursive, new BoneConstraint(-8f, 4f, 0f, 0f, 0f, 0f));
+			return forBust(geoBone, recursive, new BoneConstraint(-13f, 8f, 0f, 0f, 0f, 0f));
 		}
 
 		/** Create bust physics with a custom asymmetric constraint in local degrees. */
@@ -355,7 +355,8 @@ public class PartPhysics<E extends Entity & GeoAnimatable> {
 		}
 
 		// The bones are simulated in model space, which is smaller than the world for scaled up entities.
-		if (entity instanceof LivingEntity le) moved = moved.multiply(1.0 / Math.max(le.getScale(), 0.01));
+		// Not by the whole scale, else you can't see it move on the big ones.
+		if (entity instanceof LivingEntity le) moved = moved.multiply(1.0 / Math.sqrt(Math.max(le.getScale(), 0.01)));
 		// Teleported, or wasn't rendered for a while.
 		if (moved.lengthSquared() > 4) moved = Vec3d.ZERO;
 
