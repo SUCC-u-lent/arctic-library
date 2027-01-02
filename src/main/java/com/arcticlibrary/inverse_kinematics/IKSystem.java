@@ -1,4 +1,4 @@
-//Human Made, AI Edited (66 created, 28 deleted, 12 modified)
+//Human Made, AI Edited (173 created, 28 deleted, 13 modified)
 package com.arcticlibrary.inverse_kinematics;
 
 import com.arcticlibrary.utils.EntityUtils;
@@ -929,6 +929,99 @@ public final class IKSystem {
         public Stance when(Predicate<Entity> condition) { this.condition = condition; return this; }
     }
 
+    /**
+     * Something long that gets dragged along behind, like the tail of a snake. Every bone follows the one before it, so it goes through the same turns.
+     * Only changes which way the bones point seen from above, how high they are still comes from the animation (or from {@link Stance#drape}).
+     */
+    public static final class Trail {
+        private final String[] bones;
+        private final Vector3f tip;
+        private float maxBend = 30;
+        private float wave = 0;
+        private float waveLength = 64;
+        private Predicate<Entity> condition = e -> true;
+        private boolean disabled;
+
+        private Trail(Vector3f tip, String[] bones) { this.tip = tip; this.bones = bones; }
+
+        /** How many degrees a bone can turn away from the one before it. Default 30. */
+        public Trail maxBend(float degrees) { this.maxBend = degrees; return this; }
+
+        /**
+         * Makes it slither instead of being straight behind.
+         *
+         * @param degrees How strong the curves are. Default 0.
+         * @param length How long a left and right curve are together, in pixels. Default 64.
+         */
+        public Trail wave(float degrees, float length) { this.wave = degrees; this.waveLength = length; return this; }
+
+        /** Uses just the animation while this is false. */
+        public Trail when(Predicate<Entity> condition) { this.condition = condition; return this; }
+    }
+
+    private static final class TrailState {
+        final TrailSolver solver;
+        float weight;
+        double lastTime = -1;
+
+        TrailState(Trail c) {
+            this.solver = new TrailSolver(c.bones.length, Math.toRadians(c.maxBend), Math.toRadians(c.wave), c.waveLength / 16);
+        }
+    }
+
+    private final List<Trail> trails = new ArrayList<>();
+    private final Map<Entity, List<TrailState>> trailStates = new WeakHashMap<>();
+
+    /** The tip is the end of the last bone as shown in Blockbench, without any animation. */
+    public Trail trail(float tipX, float tipY, float tipZ, String... bonesRootToTip) {
+        if (bonesRootToTip.length == 0) throw new IllegalArgumentException("A trail needs at least one bone");
+        Trail c = new Trail(Stance.restPosition(tipX, tipY, tipZ), bonesRootToTip);
+        trails.add(c);
+        return c;
+    }
+
+    private static void solveTrail(Trail c, TrailState s, GeoModel<?> model, Entity entity, Space sp, double time) {
+        double dt = s.lastTime < 0 ? 0 : MathHelper.clamp(time - s.lastTime, 0.0, 0.25);
+        s.lastTime = time;
+        boolean active = c.condition.test(entity);
+        s.weight += ((active ? 1 : 0) - s.weight) * approach(6, dt);
+        if (!active && s.weight < 0.001f) {
+            s.weight = 0;
+            s.solver.reset();
+            return;
+        }
+
+        int n = c.bones.length;
+        GeoBone[] bones = new GeoBone[n];
+        for (int i = 0; i < n; i++) {
+            bones[i] = model.getBone(c.bones[i]).orElse(null);
+            if (bones[i] == null) throw new IllegalStateException("Bone '" + c.bones[i] + "' was not found in the model");
+        }
+
+        Vec3d[] joints = new Vec3d[n + 1];
+        for (int i = 0; i <= n; i++) joints[i] = sp.world(i < n ? jointPos(bones[i]) : trailEnd(c, bones, n - 1));
+        double[] length = new double[n], animated = new double[n];
+        for (int i = 0; i < n; i++) {
+            length[i] = joints[i + 1].subtract(joints[i]).horizontalLength();
+            animated[i] = angle(joints[i], joints[i + 1]);
+        }
+        double behind = angle(sp.origin, sp.world(new Vector3f(0, 0, 1)));
+        double[] goals = s.solver.solve(joints[0].x, joints[0].z, behind, length, animated, sp.scale, time, dt);
+
+        for (int i = 0; i < n; i++) {
+            if (length[i] < 1.0e-4) continue; // Points straight up or down.
+            double now = angle(sp.world(jointPos(bones[i])), sp.world(trailEnd(c, bones, i)));
+            double goal = animated[i] + TrailSolver.wrap(goals[i] - animated[i]) * s.weight;
+            setModelRotation(bones[i], new Quaternionf().rotationY((float) -TrailSolver.wrap(goal - now)).mul(frame(bones[i]).q));
+        }
+    }
+
+    private static Vector3f trailEnd(Trail c, GeoBone[] bones, int i) {
+        return i + 1 < bones.length ? jointPos(bones[i + 1]) : frame(bones[i]).m.transformPosition(new Vector3f(c.tip));
+    }
+
+    private static double angle(Vec3d from, Vec3d to) { return Math.atan2(to.z - from.z, to.x - from.x); }
+
     private static final float ARM_PLANTED = 10 / 16f; // Highest an arm can be lifted during a step.
     private static final float ARM_RAISED = 14 / 16f; // From here on it isn't used for standing.
     private static final float MIN_LEG_LENGTH = 4.6f / 16f;
@@ -968,7 +1061,7 @@ public final class IKSystem {
         return this;
     }
     public void update(GeoModel<?> model, Entity entity, float tickDelta) {
-        if (chains.isEmpty() && stances.isEmpty() && legs.isEmpty()) return;
+        if (chains.isEmpty() && stances.isEmpty() && legs.isEmpty() && trails.isEmpty()) return;
 
         float yaw = entity instanceof LivingEntity living
                 ? MathHelper.lerpAngleDegrees(tickDelta, living.prevBodyYaw, living.bodyYaw)
@@ -982,6 +1075,20 @@ public final class IKSystem {
         double time = (entity.age + tickDelta) / 20.0;
         TurnState turn = updateTurn(entity, yaw, time);
         if (turn != null) for (Leg leg : legs) solveLeg(leg, turn, model);
+
+        // Before the stances, because those have to know where it is to lay it on the ground.
+        List<TrailState> trailList = trailStates.computeIfAbsent(entity, e -> new ArrayList<>());
+        while (trailList.size() < trails.size()) trailList.add(new TrailState(trails.get(trailList.size())));
+        for (int i = 0; i < trails.size(); i++) {
+            Trail c = trails.get(i);
+            if (c.disabled) continue;
+            try {
+                solveTrail(c, trailList.get(i), model, entity, space, time);
+            } catch (RuntimeException ex) {
+                c.disabled = true;
+                LOGGER.error("IK trail {} crashed and was disabled", String.join(",", c.bones), ex);
+            }
+        }
 
         List<StanceState> stanceList = stanceStates.computeIfAbsent(entity, e -> new ArrayList<>());
         while (stanceList.size() < stances.size()) stanceList.add(new StanceState(stances.get(stanceList.size())));
